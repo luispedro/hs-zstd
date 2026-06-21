@@ -75,6 +75,7 @@ module Codec.Compression.Zstd.FFI
     , initCStream
     , compressStream
     , endStream
+    , flushStream
 
     -- ** Streaming decompression
     , dstreamInSize
@@ -349,6 +350,10 @@ foreign import ccall unsafe "ZSTD_compressStream"
 -- frame epilogue.
 foreign import ccall unsafe "ZSTD_endStream"
     endStream :: Ptr CStream -> Ptr (Buffer Out) -> IO CSize
+
+-- | Flush a compression stream.
+foreign import ccall unsafe "ZSTD_flushStream"
+    flushStream :: Ptr CStream -> Ptr (Buffer Out) -> IO CSize
 
 -- | Recommended size for input buffer.
 foreign import ccall unsafe "ZSTD_DStreamInSize"
