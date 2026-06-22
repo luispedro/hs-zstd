@@ -5,7 +5,7 @@
 This library provides Haskell bindings to the
 [Zstandard compression library](http://facebook.github.io/zstd/).
 
-Note that is now the official repositoryc for the
+Note that this is now the official repository for the
 [zstd](https://hackage.haskell.org/package/zstd) Haskell package. The original
 authors (Facebook) are no longer interested in maintaining it.
 
