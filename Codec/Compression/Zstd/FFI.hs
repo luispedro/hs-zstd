@@ -192,7 +192,7 @@ foreign import ccall unsafe "ZSTD_createCCtx"
 
 -- | Free a compression context.
 foreign import ccall unsafe "ZSTD_freeCCtx"
-    freeCCtx :: Ptr CCtx -> IO ()
+    freeCCtx :: Ptr CCtx -> IO CSize
 
 -- | Free a compression context.  For use by a finalizer.
 foreign import ccall unsafe "zstd.h &ZSTD_freeCCtx"
@@ -289,7 +289,7 @@ foreign import ccall unsafe "ZSTD_createDCtx"
 
 -- | Free a decompression context.
 foreign import ccall unsafe "ZSTD_freeDCtx"
-    freeDCtx :: Ptr DCtx -> IO ()
+    freeDCtx :: Ptr DCtx -> IO CSize
 
 -- | Free a decompression context.  For use by a finalizer.
 foreign import ccall unsafe "zstd.h &ZSTD_freeDCtx"
@@ -329,7 +329,7 @@ foreign import ccall unsafe "ZSTD_createCStream"
 
 -- | Free a 'CStream' value.
 foreign import ccall unsafe "ZSTD_freeCStream"
-    freeCStream :: Ptr CStream -> IO ()
+    freeCStream :: Ptr CStream -> IO CSize
 
 -- | Free a 'CStream' value.  For use by a finalizer.
 foreign import ccall unsafe "zstd.h &ZSTD_freeCStream"
@@ -382,7 +382,7 @@ foreign import ccall unsafe "ZSTD_decompressStream"
 
 -- | Free a 'CStream' value.
 foreign import ccall unsafe "ZSTD_freeDStream"
-    freeDStream :: Ptr DStream -> IO ()
+    freeDStream :: Ptr DStream -> IO CSize
 
 -- | Free a 'CStream' value.  For use by a finalizer.
 foreign import ccall unsafe "zstd.h &ZSTD_freeDStream"
@@ -424,7 +424,7 @@ foreign import ccall unsafe "ZSTD_createCDict"
 
 -- | Free a pre-digested dictionary.
 foreign import ccall unsafe "ZSTD_freeCDict"
-    freeCDict :: Ptr CDict -> IO ()
+    freeCDict :: Ptr CDict -> IO CSize
 
 -- | Free a pre-digested dictionary.
 foreign import ccall unsafe "zstd.h &ZSTD_freeCDict"
@@ -440,7 +440,7 @@ foreign import ccall unsafe "ZSTD_createDDict"
 
 -- | Free a pre-digested dictionary.
 foreign import ccall unsafe "ZSTD_freeDDict"
-    freeDDict :: Ptr DDict -> IO ()
+    freeDDict :: Ptr DDict -> IO CSize
 
 -- | Free a pre-digested dictionary.
 foreign import ccall unsafe "zstd.h &ZSTD_freeDDict"
