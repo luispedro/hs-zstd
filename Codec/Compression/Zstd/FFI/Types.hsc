@@ -34,14 +34,26 @@ module Codec.Compression.Zstd.FFI.Types
     , pokeSize
     , peekPos
     , pokePos
+    , contentSizeUnknown
+    , contentSizeError
     ) where
 
 #define ZSTD_STATIC_LINKING_ONLY
 #include <zstd.h>
 
-import Foreign.C.Types (CInt(..), CSize(..))
+import Foreign.C.Types (CInt(..), CSize(..), CULLong(..))
 import Foreign.Storable
 import GHC.Ptr (Ptr(..))
+
+-- | Returned by @ZSTD_getFrameContentSize@ when the frame header
+-- does not record the content size.
+contentSizeUnknown :: CULLong
+contentSizeUnknown = #const ZSTD_CONTENTSIZE_UNKNOWN
+
+-- | Returned by @ZSTD_getFrameContentSize@ when the input
+-- does not start with a valid frame header.
+contentSizeError :: CULLong
+contentSizeError = #const ZSTD_CONTENTSIZE_ERROR
 
 -- | An opaque compression context structure.
 data CCtx
