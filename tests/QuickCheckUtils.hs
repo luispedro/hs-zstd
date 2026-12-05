@@ -16,6 +16,7 @@ module QuickCheckUtils
     , rechunk
     , smallArbitrary
     , stream
+    , streamEither
     , throwsException
     , unsquare
     ) where
@@ -69,23 +70,28 @@ rechunk :: [Int] -> ByteString -> L.ByteString
 rechunk cs bs = L.fromChunks (rechunkList cs bs)
 
 stream :: IO S.Result -> [Int] -> ByteString -> [ByteString]
-stream act cs s = unsafePerformIO $ go (rechunkList cs s) =<< act
+stream act cs s = either error id (streamEither act cs s)
+
+-- | Like 'stream', but gives a streaming 'S.Error' as 'Left' instead
+-- of calling 'error'.
+streamEither :: IO S.Result -> [Int] -> ByteString
+             -> Either String [ByteString]
+streamEither act cs s = unsafePerformIO $ go (rechunkList cs s) =<< act
   where
-    go _      (S.Error w e) = error $ w ++ ": " ++ e
-    go bs     (Produce p k) = (p:) <$> (go bs =<< k)
+    go _      (S.Error w e) = return (Left (w ++ ": " ++ e))
+    go bs     (Produce p k) = fmap (p:) <$> (go bs =<< k)
     go (b:bs) (Consume k)   = go bs =<< k b
     go []     (Consume k)   = done =<< k B.empty
     go _      wtf           = error $ "stream go: unexpected " ++ show wtf
-    done (Produce p k) = (p:) <$> (done =<< k)
-    done (Done p)      = return [p]
-    done (S.Error w e) = error $ w ++ ": " ++ e
+    done (Produce p k) = fmap (p:) <$> (done =<< k)
+    done (Done p)      = return (Right [p])
+    done (S.Error w e) = return (Left (w ++ ": " ++ e))
     done wtf           = error $ "stream done: unexpected " ++ show wtf
 
 throwsException :: (a -> b) -> a -> Bool
 throwsException f a =
-  let ret = return :: b -> IO b
-      try = E.try :: IO b -> IO (Either E.SomeException b)
-  in case unsafePerformIO (try (E.evaluate (ret (f a)))) of
+  let try = E.try :: IO b -> IO (Either E.SomeException b)
+  in case unsafePerformIO (try (E.evaluate (f a))) of
        Left _err -> True
        _         -> False
 
