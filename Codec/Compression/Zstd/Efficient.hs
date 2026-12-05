@@ -147,10 +147,10 @@ compressUsingCDict :: CCtx
                    -> IO ByteString
 compressUsingCDict (CCtx ctx) (CD fp) bs =
   withForeignPtr fp $ \dict -> do
-    let compressor dp dl sp sl _ = C.compressUsingCDict ctx dp dl sp sl dict
-    compressWith "compressUsingCDict" compressor 0 bs
+    let compressor dp dl sp sl = C.compressUsingCDict ctx dp dl sp sl dict
+    compressWithoutLevel "compressUsingCDict" compressor bs
 
--- | Create a pre-digested compression dictionary.
+-- | Create a pre-digested decompression dictionary.
 createDDict :: Dict             -- ^ Dictionary.
             -> DDict
 createDDict d = unsafePerformIO $

@@ -6,6 +6,8 @@
 -- additional grant of patent rights can be found in the PATENTS file
 -- in the same directory.
 
+{-# LANGUAGE MultiWayIf #-}
+
 -- |
 -- Module      : Codec.Compression.Zstd.Internal
 -- Copyright   : (c) 2016-present, Facebook, Inc. All rights reserved.
@@ -23,6 +25,7 @@ module Codec.Compression.Zstd.Internal
       CCtx(..)
     , DCtx(..)
     , compressWith
+    , compressWithoutLevel
     , decompressWith
     , decompressedSize
     , withCCtx
@@ -51,16 +54,29 @@ compressWith
     -> Int
     -> ByteString
     -> IO ByteString
-compressWith name compressor level (PS sfp off len)
+compressWith name compressor level bs
   | level < 1 || level > C.maxCLevel
               = bail name "unsupported compression level"
   | otherwise =
+  compressWithoutLevel name
+    (\dst dstSize src srcSize ->
+       compressor dst dstSize src srcSize (fromIntegral level))
+    bs
+
+-- | Like 'compressWith', for a compressor that takes no level,
+-- such as one that uses a pre-digested dictionary.
+compressWithoutLevel
+    :: String
+    -> (Ptr Word8 -> CSize -> Ptr Word8 -> CSize -> IO CSize)
+    -> ByteString
+    -> IO ByteString
+compressWithoutLevel name compressor (PS sfp off len) =
   withForeignPtr sfp $ \sp -> do
     maxSize <- C.compressBound (fromIntegral len)
     dfp <- B.mallocByteString (fromIntegral maxSize)
     withForeignPtr dfp $ \dst -> do
       let src = sp `plusPtr` off
-      csz <- compressor dst maxSize src (fromIntegral len) (fromIntegral level)
+      csz <- compressor dst maxSize src (fromIntegral len)
       handleError csz name $ do
         let size = fromIntegral csz
         if csz < 128 || csz >= maxSize `div` 2
@@ -72,7 +88,8 @@ compressWith name compressor level (PS sfp off len)
 --
 -- The returned value will be `Nothing` if it is either not known
 -- (probably because the payload was compressed using a streaming
--- API), empty, or too large to fit in an 'Int'.
+-- API), empty, too large to fit in an 'Int', or does not start
+-- with a valid frame header.
 --
 -- /Note:/ this value should not be trusted, as it can be controlled
 -- by an attacker.
@@ -90,18 +107,20 @@ decompressWith :: (Ptr Word8 -> CSize -> Ptr Word8 -> CSize -> IO CSize)
 decompressWith decompressor (PS sfp off len) = do
   withForeignPtr sfp $ \sp -> do
     let src = sp `plusPtr` off
-    dstSize <- C.getDecompressedSize src (fromIntegral len)
-    if dstSize == 0
-      then return Skip
-      else if dstSize > fromIntegral (maxBound :: Int)
-           then return (Error "invalid compressed payload size")
-           else do
-      dfp <- B.mallocByteString (fromIntegral dstSize)
-      size <- withForeignPtr dfp $ \dst ->
-        decompressor dst (fromIntegral dstSize) src (fromIntegral len)
-      return $ if C.isError size
-               then Error (C.getErrorName size)
-               else Decompress (PS dfp 0 (fromIntegral size))
+    dstSize <- C.getFrameContentSize src (fromIntegral len)
+    if | dstSize == C.contentSizeError ->
+           return (Error "invalid or incomplete frame header")
+       | dstSize == C.contentSizeUnknown || dstSize == 0 ->
+           return Skip
+       | dstSize > fromIntegral (maxBound :: Int) ->
+           return (Error "invalid compressed payload size")
+       | otherwise -> do
+           dfp <- B.mallocByteString (fromIntegral dstSize)
+           size <- withForeignPtr dfp $ \dst ->
+             decompressor dst (fromIntegral dstSize) src (fromIntegral len)
+           return $ if C.isError size
+                    then Error (C.getErrorName size)
+                    else Decompress (PS dfp 0 (fromIntegral size))
 
 -- | Compression context.
 newtype CCtx = CCtx { getCCtx :: Ptr C.CCtx }
