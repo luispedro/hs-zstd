@@ -88,7 +88,8 @@ import Control.Exception.Base (bracket)
 import Data.Word (Word, Word64)
 import Foreign.C.Types (CSize)
 import Foreign.ForeignPtr (ForeignPtr, newForeignPtr, withForeignPtr)
-import Foreign.Ptr (Ptr, castPtr)
+import Foreign.Ptr (Ptr, castPtr, nullPtr)
+import GHC.IO.Exception (IOErrorType(..), IOException(..))
 import qualified Codec.Compression.Zstd.FFI as FFI
 
 -- | Compress bytes from source buffer into destination buffer.
@@ -129,7 +130,7 @@ decompress dst dstSize src srcSize = checkError $
 -- | Returns the decompressed size of a compressed payload if known.
 --
 -- To discover precisely why a result is not known, follow up with
--- 'FFI.getFrameParams'.
+-- 'FFI.getFrameContentSize'.
 getDecompressedSize :: Ptr src
                     -> Int
                     -> IO (Maybe Word64)
@@ -332,7 +333,7 @@ createCDict :: Ptr dict
             -- ^ Compression level.
             -> IO CDict
 createCDict dict size level = do
-  cd <- FFI.checkAlloc "createCDict" $
+  cd <- checkDictAlloc "createCDict" $
         FFI.createCDict dict (fromIntegral size) (fromIntegral level)
   fp <- newForeignPtr FFI.p_freeCDict cd
   return (CD fp)
@@ -364,7 +365,7 @@ createDDict :: Ptr dict
             -- ^ Size of dictionary.
             -> IO DDict
 createDDict dict size = do
-  cd <- FFI.checkAlloc "createDDict" $
+  cd <- checkDictAlloc "createDDict" $
         FFI.createDDict dict (fromIntegral size)
   fp <- newForeignPtr FFI.p_freeDDict cd
   return (DD fp)
@@ -387,6 +388,18 @@ decompressUsingDDict ctx dst dstSize src srcSize (DD fp) =
   checkError . withForeignPtr fp $ \ dict ->
   FFI.decompressUsingDDict ctx dst (fromIntegral dstSize)
     src (fromIntegral srcSize) dict
+
+-- | Like 'FFI.checkAlloc', for functions that create a dictionary.
+--
+-- zstd returns NULL when allocation fails /and/ when the dictionary
+-- is invalid, without a way to tell them apart.
+checkDictAlloc :: String -> IO (Ptr a) -> IO (Ptr a)
+checkDictAlloc name act = do
+  addr <- act
+  if addr == nullPtr
+    then ioError (IOError Nothing OtherError name
+                  "invalid dictionary or out of memory" Nothing Nothing)
+    else return addr
 
 checkError :: IO CSize -> IO (Either String Int)
 checkError act = do

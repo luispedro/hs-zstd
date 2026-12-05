@@ -6,6 +6,27 @@ Unreleased
 	* Add dictionary support to the streaming and lazy APIs:
 	  compressUsingDict, decompressUsingDict, compressUsingCDict and
 	  decompressUsingDDict in Streaming and Lazy (issue #9)
+	* Fix streaming and lazy decompression of truncated input, which
+	  silently returned incomplete output.
+	  Now Streaming returns the Error and Lazy calls `error`.
+	* Fix one-shot decompression (decompress and decompressUsingDict, and
+	  decompressDCtx, decompressUsingDict and decompressUsingDDict in
+	  Efficient), which returned Skip for input that does not start with
+	  a valid frame header. Now it returns Error. Frames that do not
+	  record their content size still return Skip.
+	* Fix createCDict and createDDict (in Efficient and Base), which
+	  reported an invalid dictionary as an IOError of type
+	  ResourceExhausted with the message "out of memory". Now the type is
+	  OtherError and the message is "invalid dictionary or out of memory",
+	  because zstd does not tell the two causes apart.
+	* Behaviour change: decompression of empty input now fails. Peviously,
+	  one-shot decompression returned Skip, Streaming returned Done with
+	  empty output, and Lazy returned empty output.
+	  One-shot and Streaming decompression return now Error,
+	  and Lazy calls `error`.
+	* Add FFI.getFrameContentSize, a binding to ZSTD_getFrameContentSize,
+	  and the FFI.contentSizeUnknown and FFI.contentSizeError values that
+	  it can return.
 
 Version 0.1.4.0 2026-09-06 by luispedro
 	* Update to zstd 1.5.7 (via 1.5.2 and 1.5.5; contributions by IC Rainbow,

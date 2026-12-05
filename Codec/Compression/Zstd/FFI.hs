@@ -40,6 +40,9 @@ module Codec.Compression.Zstd.FFI
     , maxCLevel
     , decompress
     , getDecompressedSize
+    , getFrameContentSize
+    , contentSizeUnknown
+    , contentSizeError
 
     -- ** Cheaper operations using contexts
     -- *** Compression
@@ -190,9 +193,19 @@ foreign import ccall unsafe "ZSTD_decompress"
 -- otherwise.
 --
 -- To discover precisely why a result is 0, follow up with
--- 'getFrameParams'.
+-- 'getFrameContentSize'.
 foreign import ccall unsafe "ZSTD_getDecompressedSize"
     getDecompressedSize :: Ptr src
+                        -> CSize
+                        -> IO CULLong
+
+-- | Returns the decompressed size of the first frame.
+--
+-- Returns 'contentSizeUnknown' if the header does not contain it,
+-- and 'contentSizeError' if the input does not start with a
+-- valid frame header.  Returns 0 for a skippable frame.
+foreign import ccall unsafe "ZSTD_getFrameContentSize"
+    getFrameContentSize :: Ptr src
                         -> CSize
                         -> IO CULLong
 
