@@ -1,6 +1,8 @@
 Unreleased
 	* Compile the bundled zstd with hidden symbols, so that it does not clash
 	  with a system libzstd loaded in the same process (issue #20)
+	* Fix Efficient.compressUsingCDict, which always failed with
+	  "unsupported compression level" (reported in PR #1 by Spencer Tipping)
 
 Version 0.1.3.0 2021-09-26 by luispedro
 	* Update to zstd 1.5.0 (PR #5 by Vanessa McHale)

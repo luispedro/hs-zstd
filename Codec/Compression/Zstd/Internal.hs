@@ -23,6 +23,7 @@ module Codec.Compression.Zstd.Internal
       CCtx(..)
     , DCtx(..)
     , compressWith
+    , compressWithoutLevel
     , decompressWith
     , decompressedSize
     , withCCtx
@@ -51,16 +52,28 @@ compressWith
     -> Int
     -> ByteString
     -> IO ByteString
-compressWith name compressor level (PS sfp off len)
+compressWith name compressor level bs
   | level < 1 || level > C.maxCLevel
               = bail name "unsupported compression level"
   | otherwise =
+  compressWithoutLevel name
+    (\dst dstSize src srcSize ->
+       compressor dst dstSize src srcSize (fromIntegral level)) bs
+
+-- | Like 'compressWith', for a compressor that takes no compression
+-- level, such as one whose level is fixed in a pre-digested dictionary.
+compressWithoutLevel
+    :: String
+    -> (Ptr Word8 -> CSize -> Ptr Word8 -> CSize -> IO CSize)
+    -> ByteString
+    -> IO ByteString
+compressWithoutLevel name compressor (PS sfp off len) =
   withForeignPtr sfp $ \sp -> do
     maxSize <- C.compressBound (fromIntegral len)
     dfp <- B.mallocByteString (fromIntegral maxSize)
     withForeignPtr dfp $ \dst -> do
       let src = sp `plusPtr` off
-      csz <- compressor dst maxSize src (fromIntegral len) (fromIntegral level)
+      csz <- compressor dst maxSize src (fromIntegral len)
       handleError csz name $ do
         let size = fromIntegral csz
         if csz < 128 || csz >= maxSize `div` 2

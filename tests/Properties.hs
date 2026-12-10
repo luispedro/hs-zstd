@@ -17,6 +17,7 @@ module Properties
     ) where
 
 import Codec.Compression.Zstd
+import qualified Codec.Compression.Zstd.Efficient as E
 import qualified Codec.Compression.Zstd.Lazy as L
 import qualified Codec.Compression.Zstd.Streaming as S
 import Codec.Compression.Zstd.Streaming (Result(..))
@@ -47,6 +48,11 @@ t_roundtrip (CLevel n) (NE s) = decompress (compress n s) == Decompress s
 t_dict_roundtrip (CLevel n) (NE s) =
   decompressUsingDict dict (compressUsingDict dict n s) == Decompress s
 
+t_cdict_roundtrip (CLevel n) (NE s) = unsafePerformIO $ do
+  c <- E.withCCtx $ \ctx -> E.compressUsingCDict ctx (E.createCDict n dict) s
+  d <- E.withDCtx $ \ctx -> E.decompressUsingDDict ctx (E.createDDict dict) c
+  return (d == Decompress s)
+
 t_lazy_roundtrip (CLevel n) cs s =
   L.decompress (L.compress n (rechunk cs s)) == L.fromStrict s
 
@@ -65,6 +71,7 @@ tests = testGroup "properties" [
     testProperty "rechunk" t_rechunk
   , testProperty "roundtrip" t_roundtrip
   , testProperty "dict_roundtrip" t_dict_roundtrip
+  , testProperty "cdict_roundtrip" t_cdict_roundtrip
   , testProperty "lazy_roundtrip" t_lazy_roundtrip
   , testProperty "lazy_compress_equiv" t_lazy_compress_equiv
   , testProperty "stream_lazy_compress" t_stream_lazy_compress
