@@ -23,7 +23,7 @@ unlikely to have time to extend the library for you.)
 We very much welcome your pull requests! To respect our time, we
 request that you follow the conventions below.
 
-1. Fork the repo and create your branch from `master`.
+1. Fork the repo and create your branch from `main`.
 2. If you're adding code or functionality, please add tests (and, if
    necessary) examples.
 3. If you're changing APIs, please update the appropriate
