@@ -15,6 +15,15 @@ jobs:
           enable-stack: true
           stack-version: 'latest'
           stack-no-global: true
+      # ~/.stack holds the GHC that stack installs and the built dependencies.
+      # .stack-work is not cached: checkout gives the C sources new timestamps,
+      # so they are recompiled anyway.
+      - uses: actions/cache@v6
+        with:
+          path: ~/.stack
+          key: ${{ runner.os }}-stack-${{ hashFiles('stack.yaml', 'stack.yaml.lock', 'zstd.cabal') }}
+          restore-keys: |
+            ${{ runner.os }}-stack-
       - run: |
           stack setup
           stack test
