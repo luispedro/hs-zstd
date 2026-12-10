@@ -7,6 +7,7 @@
 -- in the same directory.
 
 {-# LANGUAGE OverloadedStrings #-}
+{-# LANGUAGE ScopedTypeVariables #-}
 
 -- We're better off without type signatures on properties
 {-# OPTIONS_GHC -Wno-missing-signatures #-}
@@ -66,6 +67,43 @@ t_stream_lazy_compress (CLevel n) = unsquare $ \cs ds s ->
 t_stream_roundtrip (CLevel n) cs s =
   (B.concat . stream S.decompress cs . L.toStrict . L.compress n . L.fromStrict) s == s
 
+t_lazy_dict_roundtrip (CLevel n) cs s =
+  L.decompressUsingDict dict (L.compressUsingDict dict n (rechunk cs s))
+    == L.fromStrict s
+
+t_lazy_cdict_roundtrip (CLevel n) cs s =
+  L.decompressUsingDDict (E.createDDict dict)
+    (L.compressUsingCDict (E.createCDict n dict) (rechunk cs s))
+    == L.fromStrict s
+
+-- A raw dictionary and its pre-digested form are interchangeable.
+t_lazy_dict_cdict_interop (CLevel n) cs s =
+  L.decompressUsingDDict (E.createDDict dict) (L.compressUsingDict dict n input)
+    == L.fromStrict s &&
+  L.decompressUsingDict dict (L.compressUsingCDict (E.createCDict n dict) input)
+    == L.fromStrict s
+  where input = rechunk cs s
+
+-- The output really depends on the dictionary: decompressing it
+-- without one fails.
+t_lazy_dict_required (CLevel n) (NE s) = unsafePerformIO $ do
+  r <- E.try (E.evaluate (L.length (L.decompress (L.compressUsingDict dict n (L.fromStrict s)))))
+  return $ case r of
+    Left (_ :: E.ErrorCall) -> True
+    Right _ -> False
+
+t_stream_lazy_dict_compress (CLevel n) = unsquare $ \cs ds s ->
+  L.fromChunks (stream (S.compressUsingDict dict n) cs s)
+    == L.compressUsingDict dict n (rechunk ds s)
+
+t_stream_dict_roundtrip (CLevel n) cs s =
+  (B.concat . stream (S.decompressUsingDict dict) cs . L.toStrict
+   . L.compressUsingDict dict n . L.fromStrict) s == s
+
+t_stream_cdict_roundtrip (CLevel n) cs ds s =
+  (B.concat . stream (S.decompressUsingDDict (E.createDDict dict)) ds
+   . B.concat . stream (S.compressUsingCDict (E.createCDict n dict)) cs) s == s
+
 tests :: Test
 tests = testGroup "properties" [
     testProperty "rechunk" t_rechunk
@@ -76,4 +114,11 @@ tests = testGroup "properties" [
   , testProperty "lazy_compress_equiv" t_lazy_compress_equiv
   , testProperty "stream_lazy_compress" t_stream_lazy_compress
   , testProperty "stream_roundtrip" t_stream_roundtrip
+  , testProperty "lazy_dict_roundtrip" t_lazy_dict_roundtrip
+  , testProperty "lazy_cdict_roundtrip" t_lazy_cdict_roundtrip
+  , testProperty "lazy_dict_cdict_interop" t_lazy_dict_cdict_interop
+  , testProperty "lazy_dict_required" t_lazy_dict_required
+  , testProperty "stream_lazy_dict_compress" t_stream_lazy_dict_compress
+  , testProperty "stream_dict_roundtrip" t_stream_dict_roundtrip
+  , testProperty "stream_cdict_roundtrip" t_stream_cdict_roundtrip
   ]

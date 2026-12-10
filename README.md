@@ -24,7 +24,7 @@ The library is structured to provide several layers of abstraction.
   If you need to use lazy bytestrings instead, see the
   [`Zstd.Lazy`](http://hackage.haskell.org/package/zstd/docs/Codec-Compression-Zstd-Lazy.html)
   module. This is built using the abstractions from the `Zstd.Streaming`
-  module.
+  module. Both modules support compression dictionaries.
 
 * When your usage is dominated by lots of small messages (presumably
   using pre-computed compression dictionaries), use the

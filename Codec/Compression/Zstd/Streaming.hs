@@ -25,9 +25,23 @@ module Codec.Compression.Zstd.Streaming
     , compress
     , decompress
     , maxCLevel
+
+    -- * Dictionary-based compression
+    , compressUsingDict
+    , decompressUsingDict
+
+    -- ** Pre-digested dictionaries
+    , compressUsingCDict
+    , decompressUsingDDict
     ) where
 
-import Codec.Compression.Zstd.FFI hiding (compress, decompress)
+import Codec.Compression.Zstd.FFI hiding (compress, decompress,
+                                          compressUsingDict, decompressUsingDict,
+                                          compressUsingCDict, decompressUsingDDict,
+                                          CDict, DDict)
+import Codec.Compression.Zstd.Base.Types (CDict(..), DDict(..))
+import Codec.Compression.Zstd.Internal (withDict)
+import Codec.Compression.Zstd.Types (Dict)
 import Codec.Compression.Zstd.FFI.Types (peekPos)
 import qualified Data.ByteString as B
 import Data.ByteString.Internal (ByteString(..), mallocByteString)
@@ -84,19 +98,65 @@ compress level
   | level < 1 || level > maxCLevel =
     return (Error "compress" "unsupported compression level")
   | otherwise =
+  compressWith (\cs -> initCStream cs (fromIntegral level)) (return ())
+
+-- | Begin a streaming compression operation that uses a dictionary.
+-- The output must be decompressed with the same dictionary, for
+-- example with 'decompressUsingDict'.
+--
+-- The initial result will be either an 'Error' or a 'Consume'.
+--
+-- To compress many streams with the same dictionary, it is cheaper
+-- to digest the dictionary once and use 'compressUsingCDict'.
+compressUsingDict :: Dict
+                  -- ^ Compression dictionary.
+                  -> Int
+                  -- ^ Compression level. Must be >= 1 and <= 'maxCLevel'.
+                  -> IO Result
+compressUsingDict dict level
+  | level < 1 || level > maxCLevel =
+    return (Error "compressUsingDict" "unsupported compression level")
+  | otherwise =
+  compressWith start (return ())
+ where
+  -- initCStream clears any dictionary, so it must come first.
+  -- The dictionary is copied into the context.
+  start cs = initCStream cs (fromIntegral level)
+             `andThen` withDict dict (cstreamLoadDictionary cs)
+
+-- | Begin a streaming compression operation that uses a pre-digested
+-- dictionary, created by
+-- 'Codec.Compression.Zstd.Efficient.createCDict'.  The compression
+-- level is the one the dictionary was created with.
+--
+-- The initial result will be either an 'Error' or a 'Consume'.
+compressUsingCDict :: CDict
+                   -- ^ Pre-digested compression dictionary.
+                   -> IO Result
+compressUsingCDict (CD fp) =
+  -- The context only references the dictionary, so it must stay
+  -- alive for as long as the context is used.
+  compressWith (\cs -> withForeignPtr fp (cstreamRefCDict cs))
+               (touchForeignPtr fp)
+
+-- | Run a streaming compression. @start@ prepares a new context.
+-- @keepAlive@ runs after every call that uses the context, to keep
+-- alive anything the context references.
+compressWith :: (Ptr CStream -> IO CSize) -> IO () -> IO Result
+compressWith start keepAlive =
   streaming
   createCStream
   p_freeCStream
   outSize
-  (\cs -> initCStream cs (fromIntegral level))
-  compressStream
+  start
+  (\cs obuf ibuf -> compressStream cs obuf ibuf <* keepAlive)
   finish
  where
   outSize = fromIntegral cstreamOutSize
   finish cfp obfp _ dfp = do
     let cptr = unsafeForeignPtrToPtr cfp
         obuf = unsafeForeignPtrToPtr obfp
-    check cfp "endStream" (endStream cptr obuf) $ \leftover -> do
+    check cfp "endStream" (endStream cptr obuf <* keepAlive) $ \leftover -> do
       touchForeignPtr cfp
       touchForeignPtr obfp
       if | leftover <= 0 -> do -- leftover will never be <0, but compiler does not know that
@@ -178,13 +238,51 @@ streaming createStream freeStream outSize initStream consumeBlock finish = do
 -- t'Codec.Compression.Zstd.Efficient.DCtx' outside the RTS @-M@
 -- heap until 'Error' or 'Done' is returned.
 decompress :: IO Result
-decompress =
+decompress = decompressWith initDStream (return ())
+
+-- | Begin a streaming decompression operation, for a payload that was
+-- compressed with a dictionary.  The dictionary must be the one used
+-- for compression.
+--
+-- The initial result will be either an 'Error' or a 'Consume'.
+--
+-- To decompress many streams with the same dictionary, it is cheaper
+-- to digest the dictionary once and use 'decompressUsingDDict'.
+decompressUsingDict :: Dict
+                    -- ^ Dictionary used for compression.
+                    -> IO Result
+decompressUsingDict dict = decompressWith start (return ())
+ where
+  -- initDStream clears any dictionary, so it must come first.
+  -- The dictionary is copied into the context.
+  start ds = initDStream ds
+             `andThen` withDict dict (dstreamLoadDictionary ds)
+
+-- | Begin a streaming decompression operation that uses a
+-- pre-digested dictionary, created by
+-- 'Codec.Compression.Zstd.Efficient.createDDict'.
+--
+-- The initial result will be either an 'Error' or a 'Consume'.
+decompressUsingDDict :: DDict
+                     -- ^ Pre-digested dictionary used for compression.
+                     -> IO Result
+decompressUsingDDict (DD fp) =
+  -- The context only references the dictionary, so it must stay
+  -- alive for as long as the context is used.
+  decompressWith start (touchForeignPtr fp)
+ where
+  start ds = initDStream ds
+             `andThen` withForeignPtr fp (dstreamRefDDict ds)
+
+-- | Run a streaming decompression. See 'compressWith'.
+decompressWith :: (Ptr DStream -> IO CSize) -> IO () -> IO Result
+decompressWith start keepAlive =
   streaming
   createDStream
   p_freeDStream
   outSize
-  initDStream
-  decompressStream
+  start
+  (\ds obuf ibuf -> decompressStream ds obuf ibuf <* keepAlive)
   finish
  where
   outSize = fromIntegral dstreamOutSize
@@ -203,6 +301,12 @@ shrink capacity dfp opos
     in unused >= 1024 || unused > capacity `rem` 8
                = return (B.copy (PS dfp 0 opos))
   | otherwise  = return (PS dfp 0 opos)
+
+-- | Run the second action only if the first one succeeds.
+andThen :: IO CSize -> IO CSize -> IO CSize
+andThen first second = do
+  ret <- first
+  if isError ret then return ret else second
 
 buffer :: Ptr a -> CSize -> Buffer io
 buffer ptr size = Buffer ptr size 0

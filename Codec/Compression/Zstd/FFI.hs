@@ -90,6 +90,12 @@ module Codec.Compression.Zstd.FFI
     , freeDStream
     , p_freeDStream
 
+    -- ** Streaming with dictionaries
+    , cstreamLoadDictionary
+    , cstreamRefCDict
+    , dstreamLoadDictionary
+    , dstreamRefDDict
+
     -- * Dictionary-based compression
     , trainFromBuffer
     , getDictID
@@ -391,6 +397,47 @@ foreign import ccall unsafe "ZSTD_freeDStream"
 -- | Free a 'CStream' value.  For use by a finalizer.
 foreign import ccall unsafe "zstd.h &ZSTD_freeDStream"
     p_freeDStream :: FunPtr (Ptr DStream -> IO ())
+
+-- | Load a dictionary into a streaming compression context, for use
+-- by every following frame.  The dictionary is copied, so the buffer
+-- may be freed once this returns.  Set the compression level (for
+-- example with 'initCStream') before calling this.
+--
+-- In C, this is @ZSTD_CCtx_loadDictionary@ (a 'CStream' is a 'CCtx').
+foreign import ccall unsafe "ZSTD_CCtx_loadDictionary"
+    cstreamLoadDictionary :: Ptr CStream
+                          -> Ptr dict   -- ^ Dictionary.
+                          -> CSize      -- ^ Size of dictionary.
+                          -> IO CSize
+
+-- | Reference a pre-digested dictionary from a streaming compression
+-- context, for use by every following frame.  The compression level
+-- is the one the 'CDict' was created with.  The dictionary is not
+-- copied: it must outlive every use of the context.
+--
+-- In C, this is @ZSTD_CCtx_refCDict@ (a 'CStream' is a 'CCtx').
+foreign import ccall unsafe "ZSTD_CCtx_refCDict"
+    cstreamRefCDict :: Ptr CStream -> Ptr CDict -> IO CSize
+
+-- | Load a dictionary into a streaming decompression context.  The
+-- dictionary is copied, so the buffer may be freed once this returns.
+-- Call this after 'initDStream', which clears any dictionary.
+--
+-- In C, this is @ZSTD_DCtx_loadDictionary@ (a 'DStream' is a 'DCtx').
+foreign import ccall unsafe "ZSTD_DCtx_loadDictionary"
+    dstreamLoadDictionary :: Ptr DStream
+                          -> Ptr dict   -- ^ Dictionary.
+                          -> CSize      -- ^ Size of dictionary.
+                          -> IO CSize
+
+-- | Reference a pre-digested dictionary from a streaming decompression
+-- context.  The dictionary is not copied: it must outlive every use
+-- of the context.  Call this after 'initDStream', which clears any
+-- dictionary.
+--
+-- In C, this is @ZSTD_DCtx_refDDict@ (a 'DStream' is a 'DCtx').
+foreign import ccall unsafe "ZSTD_DCtx_refDDict"
+    dstreamRefDDict :: Ptr DStream -> Ptr DDict -> IO CSize
 
 -- | Train a dictionary from a collection of samples.
 -- Returns the number size of the resulting dictionary.

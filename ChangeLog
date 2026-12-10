@@ -3,6 +3,9 @@ Unreleased
 	  with a system libzstd loaded in the same process (issue #20)
 	* Fix Efficient.compressUsingCDict, which always failed with
 	  "unsupported compression level" (reported in PR #1 by Spencer Tipping)
+	* Add dictionary support to the streaming and lazy APIs:
+	  compressUsingDict, decompressUsingDict, compressUsingCDict and
+	  decompressUsingDDict in Streaming and Lazy (issue #9)
 
 Version 0.1.4.0 2026-09-06 by luispedro
 	* Update to zstd 1.5.7 (via 1.5.2 and 1.5.5; contributions by IC Rainbow,
