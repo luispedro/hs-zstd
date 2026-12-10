@@ -1,3 +1,7 @@
+{-# OPTIONS_GHC -fomit-interface-pragmas #-}
+-- Keep the foreign calls out of the interface file. Otherwise GHC inlines
+-- them into other packages, which then refer to the bundled zstd symbols
+-- directly and fail to link dynamically, as those symbols are hidden.
 -- Copyright (c) 2016-present, Facebook, Inc.
 -- All rights reserved.
 --

@@ -83,6 +83,7 @@ library
       zstd/lib/dictBuilder/divsufsort.c
       zstd/lib/dictBuilder/fastcover.c
       zstd/lib/dictBuilder/zdict.c
+    cc-options: -fvisibility=hidden -DZSTDLIB_VISIBILITY= -DZDICTLIB_VISIBILITY= -DZSTDERRORLIB_VISIBILITY=
 
   if flag(standalone)
     include-dirs:
